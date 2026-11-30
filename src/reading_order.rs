@@ -637,7 +637,10 @@ fn finish_line(spans: &[Span], build: LineBuild, fallback: f32) -> Line {
             .iter()
             .position(|(i, _)| *i == accent.base)
             .unwrap_or(last);
-        let slot = base_char_slot(&pieces[m], members[m].1, centre_x(accent.bbox));
+        // The box still covers the original glyphs, including a trailing
+        // accent that may already have been removed from the output piece.
+        let (index, bbox) = members[m];
+        let slot = base_char_slot(&spans[index].text, bbox, centre_x(accent.bbox));
         insert_marks(pieces[m].to_mut(), slot, &accent.marks);
         if accent.cut.is_none() {
             attached[m].push(accent.index);
@@ -2861,6 +2864,20 @@ mod tests {
         let first = page.clone();
         order_page(&mut page);
         assert_eq!(page, first);
+    }
+
+    #[test]
+    fn adjacent_accents_use_the_original_glyph_positions() {
+        // The last glyph of "cre´" is kerned back over the first e of
+        // "ee". A separate acute sits over the e already in "cre".
+        let mut page = page_with(vec![
+            span("cre\u{B4}", 100.0, 698.0, 124.0, 708.0, 0),
+            span("ee", 118.0, 698.0, 130.0, 708.0, 1),
+            span("\u{B4}", 112.0, 698.04, 118.0, 708.04, 2),
+        ]);
+        order_page(&mut page);
+        assert_eq!(page.text, "créée");
+        assert_eq!(page.lines[0].spans, [0, 2, 1]);
     }
 
     #[test]
